@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Inventario de tortas</title>
-<meta name="claude:search" content="Inventario de cocina y lista de compras para un negocio de tortas, en español y pensado para el teléfono. Se anota cuánto queda de cada producto con botones grandes de más y menos; lo que se acaba pasa solo a la lista de compras, y al comprar se anota lo pagado para ver los gastos de cada mes. Letras grandes, encabezado rosado con glaseado. También: control de existencias, despensa, lista del supermercado, registro de gastos.">
+<meta name="claude:search" content="Inventario de cocina y lista de compras para un negocio de tortas, en español y pensado para el teléfono. Se anota cuánto queda de cada producto con botones grandes de más y menos; lo que se acaba pasa solo a la lista de compras, y al comprar se anota lo pagado, en bolívares o dólares, para ver los gastos de cada mes; se puede guardar la foto de la factura. Letras grandes, encabezado rosado con glaseado. También: control de existencias, despensa, lista del supermercado, registro de gastos.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffb3c7">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@500;700;800&display=swap">
@@ -90,6 +90,18 @@ dialog h3{font-size:21px;margin:0 0 8px}
 .total{text-align:center;margin:10px 0 20px}.total strong{display:block;font:800 52px/1.05 "Baloo 2",Nunito,system-ui,sans-serif;overflow-wrap:anywhere}.total p{margin:0}
 .money{font-weight:800;font-size:20px;flex:none}
 .pay{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:800}.pay input{font-size:32px;font-weight:800;min-height:68px}
+.money{text-align:end}.money small{display:block;font-weight:500;font-size:15px;color:var(--soft)}
+.seg,.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.seg{margin:0 0 16px}
+.seg button{min-height:56px;border-radius:16px;background:var(--pale);font-weight:800;font-size:19px;border:3px solid transparent}
+.seg button[aria-pressed=true]{background:var(--pink);border-color:var(--ink)}
+.conv{margin:8px 0 0;font-weight:700}.f .conv:empty{display:none}#g-rb{margin-top:14px}
+.lab{font-weight:800;margin:0 0 6px}
+.two label{position:relative;display:grid;place-items:center;cursor:pointer;margin:0;padding:8px;font-size:18px;line-height:1.15}
+.two label:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.two input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0;border:0}
+.thumb{display:block;width:100%;padding:0;margin-bottom:8px}.thumb img{display:block;width:100%;height:190px;object-fit:cover;object-position:top;border-radius:16px;border:2px solid var(--line)}
+#ver{margin:auto;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;background:#24120d;padding-bottom:90px}#ver img{display:block;width:100%;margin:auto}#ver img.zoom{width:auto;max-width:none}
+#ver .big{position:fixed;inset:auto 16px calc(16px + env(safe-area-inset-bottom,0px));width:auto;background:#3b1a12;color:#fff;border:3px solid #fff}
 .del{color:var(--red);font-weight:800;min-height:52px;width:100%;margin-bottom:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.rnd:active{transform:none}}
 </style>
@@ -118,6 +130,7 @@ dialog h3{font-size:21px;margin:0 0 8px}
 <button id="t-spend" data-a="tab" data-id="spend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2zM9 7h6M9 11h6M9 15h3"/></svg>Gastos</button>
 </div></nav>
 <dialog id="dlg"></dialog>
+<dialog id="ver" aria-label="Foto de la factura"><img id="ver-i" alt="Foto de la factura" data-a="zoom"><button class="big" data-a="unsee">Cerrar foto</button></dialog>
 <script>
 {
 // ---------- Unidades, categorías y sugerencias ----------
@@ -144,9 +157,13 @@ const pMoney=s=>{ // acepta 3,50 · 3.50 · 1.500 · 1.500,50
   if(k>=0){const c=s[k],both=s.includes(',')&&s.includes('.'),many=s.split(c).length>2,tail=s.length-k-1;
     s=!both&&(many||(tail===3&&!/^0?[.,]/.test(s)))?s.replace(/[.,]/g,''):s.slice(0,k).replace(/[.,]/g,'')+'.'+s.slice(k+1)}
   const n=parseFloat(s);return isFinite(n)?Math.round(n*100)/100:null};
-const cur=()=>conf.get('general')?.cur||'$';
-const money=x=>{x=Number(x)||0;const c=cur();return c+(/[a-z]$/i.test(c)?' ':'')+x.toLocaleString('es',{minimumFractionDigits:Number.isInteger(x)?0:2,maximumFractionDigits:2,useGrouping:'always'})};
+const pRate=s=>{ // 948,97 · 948.9664 · 1.114,15 · 1.114
+  s=String(s).replace(/[^\d.,]/g,'');if(/^\d[.,]\d{3}$/.test(s))s=s.replace(/[.,]/,'');
+  const k=Math.max(s.lastIndexOf(','),s.lastIndexOf('.'));if(k>=0)s=s.slice(0,k).replace(/[.,]/g,'')+'.'+s.slice(k+1);
+  const n=parseFloat(s);return isFinite(n)&&n>0?n:null};
+const money=(x,c='$')=>{x=Math.round((Number(x)||0)*100)/100;return (c==='Bs'?'Bs ':'$')+x.toLocaleString('es',{minimumFractionDigits:Number.isInteger(x)?0:2,maximumFractionDigits:2,useGrouping:'always'})};
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dia=(d,o={day:'numeric',month:'long'})=>new Date(d+'T12:00').toLocaleDateString('es',o);
 const mkey=t=>{const d=new Date(t);return d.getFullYear()*12+d.getMonth()};
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const PLUS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>',MINUS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg>';
@@ -160,6 +177,46 @@ const DAY=12*3600e3;
 const justBought=i=>i.lb&&Date.now()-i.lb.t<DAY;
 const needs=i=>i.w||(i.q!=null&&i.q<=i.m&&!justBought(i));
 const sorted=()=>[...items].map(([id,i])=>({id,...i})).sort((a,b)=>a.n.localeCompare(b.n,'es'));
+
+// ---------- Bolívares y dólares ----------
+// Cada gasto guarda lo pagado (p), su moneda (c) y, si fue en Bs, la tasa oficial de ese día (r).
+// Los anotados antes de esta versión no tienen c: usan el símbolo que estaba elegido entonces.
+const moneda=g=>g.c||(conf.get('general')?.cur==='Bs'?'Bs':'$');
+const payCur=()=>conf.get('general')?.pay||moneda({});
+function rateAt(d){ // la última tasa oficial vigente ese día; ask = hay que escribirla
+  const {h={},m}=conf.get('tasa')||{};let k='';
+  for(const x in h)if(x<=d&&x>k)k=x;
+  let o=k?{r:h[k],d:k}:null;if(m&&m.d<=d&&(!o||m.d>o.d))o={r:m.r,d:m.d};
+  return {...o,ask:!o||(new Date(d)-new Date(o.d))/864e5>10};
+}
+const usd=g=>{const p=Number(g.p)||0;if(moneda(g)==='$')return p;const x=Number(g.r)||rateAt(ymd(g.t)).r;return x?Math.round(p/x*100)/100:null};
+const both=g=>{const u=usd(g);return moneda(g)==='$'?money(g.p):money(g.p,'Bs')+(u==null?'':` (${money(u)})`)};
+let asked=0;
+async function getRates(){ // solo pide la tasa; no envía nada de la lista
+  if(window.claude||!ready||Date.now()-asked<3*3600e3)return;asked=Date.now();
+  try{
+    const l=await fetch('https://ve.dolarapi.com/v1/historicos/dolares/oficial',{signal:AbortSignal.timeout?.(20000),credentials:'omit',referrerPolicy:'no-referrer'}).then(x=>x.ok?x.json():Promise.reject()),h={};
+    for(const x of l)if(x.fuente==='oficial'&&/^\d{4}-\d\d-\d\d$/.test(x.fecha)&&x.promedio>0)h[x.fecha]=x.promedio;
+    if(!Object.keys(h).length)throw 0;
+    put('ajustes','tasa',{h:{...conf.get('tasa')?.h,...h}});render();if($('g-p'))drawPay();
+  }catch(e){asked=0}
+}
+addEventListener('online',getRates);document.addEventListener('visibilitychange',()=>{if(!document.hidden)getRates()});
+
+// ---------- Fotos de facturas (en este teléfono) ----------
+const FOTOS=!window.claude&&'indexedDB' in window;
+const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('inventario-tortas',1);q.onupgradeneeded=()=>q.result.createObjectStore('fotos');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function foto(mode,fn){const d=await idb();try{return await new Promise((ok,no)=>{const t=d.transaction('fotos',mode),q=fn(t.objectStore('fotos'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error)})}finally{d.close()}}
+async function shrink(f){
+  const im=await createImageBitmap(f),k=Math.min(1,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');
+  c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);im.close();
+  const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.75));if(!b)throw 0;return b;
+}
+async function cleanPhotos(){ // borra fotos de más de un día que ningún gasto usa
+  if(!FOTOS||!gastos.size)return;
+  const used=new Set([...gastos.values()].map(g=>g.ph)),old=(await foto('readonly',o=>o.getAllKeys())).filter(k=>!used.has(k)&&Date.now()-parseInt(k.slice(1,9),36)>864e5);
+  if(old.length)await foto('readwrite',o=>{old.forEach(k=>o.delete(k))});
+}
 
 // ---------- Guardado ----------
 // En claude.ai: base de datos compartida. Instalada como app aparte: en el propio teléfono.
@@ -195,7 +252,7 @@ addEventListener('online',()=>pend.forEach((_,id)=>pump(id)));
 async function open(){
   if(!window.claude){
     for(const c in DB)try{for(const [k,v] of JSON.parse(localStorage.getItem(c==='items'?KEY:KEY+'-'+c)||'[]'))DB[c].set(k,v)}catch(e){}
-    ready=true;render();
+    ready=true;render();getRates();cleanPhotos().catch(()=>{});
     navigator.storage?.persist?.().catch(()=>{});
     if(location.protocol.startsWith('http')&&'serviceWorker' in navigator){
       const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);
@@ -226,11 +283,11 @@ function changeG(id,v,msg){
   if(wait())return;
   const old=gastos.get(id);put('gastos',id,v);toast(msg,()=>put('gastos',id,old));render();
 }
-function buy(id,p){
+function buy(id,m){ // m: {p,c,r} o null si no puso precio
   if(wait())return;
-  const i={id,...items.get(id)},a=amount(i),g=p==null?null:newId();delete amounts[id];
-  if(g)put('gastos',g,{t:Date.now(),n:i.n,p,q:a,u:i.u,i:id});
-  change(id,{q:r3((i.q||0)+a),w:false,lb:{a,t:Date.now(),w:!!i.w,q:i.q,g}},`Compraste ${i.n}: ${qty(a,i)}`+(g?` por ${money(p)}`:''),()=>g&&put('gastos',g,null));
+  const i={id,...items.get(id)},a=amount(i),g=m?newId():null;delete amounts[id];
+  if(g)put('gastos',g,{t:Date.now(),n:i.n,...m,q:a,u:i.u,i:id});
+  change(id,{q:r3((i.q||0)+a),w:false,lb:{a,t:Date.now(),w:!!i.w,q:i.q,g}},`Compraste ${i.n}: ${qty(a,i)}`+(g?` por ${both({...m,t:Date.now()})}`:''),()=>g&&put('gastos',g,null));
 }
 function toast(msg,fn){
   undo=fn||null;const t=$('toast');t.firstElementChild.textContent=msg;t.lastElementChild.hidden=!fn;t.hidden=false;
@@ -261,22 +318,23 @@ function viewBuy(all){
 <div class="amt"><button class="rnd" data-a="less" data-id="${esc(i.id)}" aria-label="Comprar menos ${esc(i.n)}">${MINUS}</button><p>Comprar<strong>${esc(qty(amount(i),i))}</strong></p><button class="rnd" data-a="more" data-id="${esc(i.id)}" aria-label="Comprar más ${esc(i.n)}">${PLUS}</button></div>
 <button class="big" data-a="bought" data-id="${esc(i.id)}">Ya lo compré</button></li>`).join('')+`</ul><div class="stack"><a class="big alt" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Enviar lista por WhatsApp</a></div>`;
   }else h+=`<div class="empty">${CAKE}<h2>${all.length?'No falta nada':'Tu lista está vacía'}</h2><p class="note">${all.length?'Cuando algo se esté acabando, aparecerá aquí solo.':'Primero agrega tus productos en “Tengo”.'}</p></div>`;
-  const paid=i=>i.lb.g&&gastos.get(i.lb.g)?.p,sum=done.reduce((t,i)=>t+(paid(i)||0),0);
-  if(done.length)h+='<h2>Ya comprado</h2>'+(sum?`<p class="note">Llevas gastado <strong>${esc(money(sum))}</strong></p>`:'')+'<ul>'+done.map(i=>`<li class="row done"><div class="info"><b>${esc(i.n)}</b><span>Compraste ${esc(qty(i.lb.a,i))}${paid(i)!=null&&paid(i)!==false?' por '+esc(money(paid(i))):''}</span></div><button class="sm" data-a="unbuy" data-id="${esc(i.id)}">Deshacer</button></li>`).join('')+'</ul>';
+  const paid=i=>i.lb.g&&gastos.get(i.lb.g)||null,gs=done.map(paid).filter(Boolean),sum=gs.reduce((t,g)=>t+(usd(g)||0),0),bs=gs.length&&gs.every(g=>moneda(g)==='Bs')?gs.reduce((t,g)=>t+g.p,0):0;
+  if(done.length)h+='<h2>Ya comprado</h2>'+(sum||bs?`<p class="note">Llevas gastado <strong>${esc(bs?money(bs,'Bs')+(sum?` (${money(sum)})`:''):money(sum))}</strong></p>`:'')+'<ul>'+done.map(i=>`<li class="row done"><div class="info"><b>${esc(i.n)}</b><span>Compraste ${esc(qty(i.lb.a,i))}${paid(i)?' por '+esc(both(paid(i))):''}</span></div><button class="sm" data-a="unbuy" data-id="${esc(i.id)}">Deshacer</button></li>`).join('')+'</ul>'
+    +(FOTOS&&gs.length?`<div class="stack"><button class="big alt" data-a="bill">${gs.every(g=>g.ph)?'Ver la foto de la factura':'Guardar foto de la factura (opcional)'}</button></div>`:'');
   if(rest.length)h+='<h2>De esto ya tienes</h2><p class="note">Si igual quieres comprar más, toca “Añadir”.</p><ul>'+rest.map(i=>`<li class="row"><div class="info"><b>${esc(i.n)}</b><span><strong>${esc(qty(i.q,i))}</strong></span></div><button class="sm" data-a="want" data-id="${esc(i.id)}" aria-label="Añadir ${esc(i.n)} a la lista">Añadir</button></li>`).join('')+'</ul>';
   return h;
 }
 function viewSpend(){
-  const now=mkey(Date.now()),m=mon??now,all=[...gastos].map(([id,g])=>({id,...g})),of=k=>all.filter(g=>mkey(g.t)===k),tot=l=>l.reduce((t,g)=>t+(Number(g.p)||0),0);
-  const list=of(m).sort((a,b)=>b.t-a.t),prev=tot(of(m-1)),name=(k,o)=>new Date(Math.floor(k/12),k%12,1).toLocaleDateString('es',o);
+  const now=mkey(Date.now()),m=mon??now,all=[...gastos].map(([id,g])=>({id,...g})),of=k=>all.filter(g=>mkey(g.t)===k),tot=l=>l.reduce((t,g)=>t+(usd(g)||0),0);
+  const list=of(m).sort((a,b)=>b.t-a.t),prev=tot(of(m-1)),miss=list.filter(g=>usd(g)==null).length,rt=rateAt(ymd(Date.now())),name=(k,o)=>new Date(Math.floor(k/12),k%12,1).toLocaleDateString('es',o);
   let h=`<div class="month"><button class="rnd" data-a="mon" data-id="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M15 4l-8 8 8 8"/></svg></button><h2>${esc(name(m,{month:'long',year:'numeric'}))}</h2><button class="rnd" data-a="mon" data-id="1" aria-label="Mes siguiente"${m>=now?' disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M9 4l8 8-8 8"/></svg></button></div>
-<div class="total"><p>${m===now?'Este mes llevas gastado':'Gastaste'}</p><strong>${esc(money(tot(list)))}</strong>${prev?`<p class="note">En ${esc(name(m-1,{month:'long'}))} gastaste ${esc(money(prev))}</p>`:''}</div>
+<div class="total"><p>${m===now?'Este mes llevas gastado':'Gastaste'}</p><strong>${esc(money(tot(list)))}</strong>${prev?`<p class="note">En ${esc(name(m-1,{month:'long'}))} gastaste ${esc(money(prev))}</p>`:''}${miss?`<p class="note">Falta sumar ${miss===1?'1 gasto':miss+' gastos'} en bolívares: abre la app con internet para buscar la tasa.</p>`:''}</div>
 <button class="big pk" data-a="spend">Anotar un gasto</button>`;
-  const by=new Map();for(const g of list){const k=norm(g.n),o=by.get(k)||{n:g.n,p:0,c:0};o.p+=Number(g.p)||0;o.c++;by.set(k,o)}
+  const by=new Map();for(const g of list){const k=norm(g.n),o=by.get(k)||{n:g.n,p:0,c:0};o.p+=usd(g)||0;o.c++;by.set(k,o)}
   if(by.size>3)h+='<h2>En qué gastaste más</h2><ul>'+[...by.values()].sort((a,b)=>b.p-a.p).slice(0,5).map(o=>`<li class="row"><div class="info"><b>${esc(o.n)}</b><span>${o.c===1?'1 compra':o.c+' compras'}</span></div><span class="money">${esc(money(o.p))}</span></li>`).join('')+'</ul>';
-  h+=list.length?'<h2>Todas las compras</h2><p class="note">Toca una para corregirla o quitarla.</p><ul>'+list.map(g=>`<li class="row"><button class="info" data-a="spend" data-id="${esc(g.id)}"><b>${esc(g.n)}</b><span>${esc(new Date(g.t).toLocaleDateString('es',{weekday:'long',day:'numeric'}))}${g.q?' · '+esc(qty(g.q,g)):''}</span></button><span class="money">${esc(money(g.p))}</span></li>`).join('')+'</ul>'
+  h+=list.length?'<h2>Todas las compras</h2><p class="note">Toca una para corregirla o quitarla.</p><ul>'+list.map(g=>`<li class="row"><button class="info" data-a="spend" data-id="${esc(g.id)}"><b>${esc(g.n)}</b><span>${esc(new Date(g.t).toLocaleDateString('es',{weekday:'long',day:'numeric'}))}${g.q?' · '+esc(qty(g.q,g)):''}${g.ph&&FOTOS?'<em class="tag q">Con factura</em>':''}</span></button><span class="money">${usd(g)==null?esc(money(g.p,'Bs')):esc(money(usd(g)))+(moneda(g)==='Bs'?`<small>${esc(money(g.p,'Bs'))}</small>`:'')}</span></li>`).join('')+'</ul>'
     :`<p class="empty">${m===now?'Cuando toques “Ya lo compré” y pongas el precio, el gasto aparecerá aquí.':'No hay gastos anotados en este mes.'}</p>`;
-  return h+`<div class="stack"><button class="big alt" data-a="cur">Cambiar la moneda (${esc(cur())})</button></div>`;
+  return h+`<p class="note" style="margin-top:20px">Los totales están en dólares. ${rt.r?`Tasa oficial (BCV): <strong>${esc(money(rt.r,'Bs'))}</strong> por dólar, del ${esc(dia(rt.d))}.`:window.claude?'Si pagas en bolívares, escribe la tasa oficial del día.':'La tasa oficial se busca sola cuando abres la app con internet.'}</p>`;
 }
 function render(){
   const all=sorted(),n=all.filter(needs).length,a=document.activeElement,key=a&&a.dataset?.a&&!$('dlg').contains(a)?[a.dataset.a,a.dataset.id]:null;
@@ -314,24 +372,62 @@ ${i?'<button type="button" class="big alt" data-a="rename" id="rn">Cambiar el no
 }
 const show=(h,focus)=>{$('dlg').innerHTML=`<form id="form" novalidate>${h}</form>`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;if(focus)$(focus).focus()};
 const foot=(l,a,ok)=>`<div class="foot"><p class="msg" id="e-msg" role="alert" hidden></p><button type="button" class="big alt" data-a="${a}">${l}</button><button class="big">${ok}</button></div>`;
-const payField=(l,v,help)=>`<div class="f"><label for="g-p">${l}</label><div class="pay"><span>${esc(cur())}</span><input id="g-p" inputmode="decimal" autocomplete="off" value="${esc(v)}"></div>${help?`<small>${help}</small>`:''}</div>`;
-function openPaid(id,v){
+// Moneda y monto. sheet.c = moneda elegida; sheet.r0 = tasa ya guardada en el gasto que se corrige.
+const payField=(l,v,help)=>`<div class="seg" role="group" aria-label="¿Con qué pagaste?"><button type="button" data-a="payc" data-id="Bs">Bolívares</button><button type="button" data-a="payc" data-id="$">Dólares</button></div>
+<div class="f"><label for="g-p">${l}</label><div class="pay"><span id="g-s"></span><input id="g-p" inputmode="decimal" autocomplete="off" value="${esc(v.p||'')}"></div><p class="conv" id="g-conv" role="status"></p><div id="g-rb" hidden><label for="g-r">Tasa oficial del día (bolívares por dólar)</label><input id="g-r" inputmode="decimal" autocomplete="off" value="${esc(v.r||'')}"></div>${help?`<small>${help}</small>`:''}</div>`;
+const rateNow=()=>{const d=sheet.k==='spend'?$('g-d').value||ymd(Date.now()):ymd(Date.now());return sheet.r0&&d===sheet.d0?{r:sheet.r0,d,ask:false}:rateAt(d)};
+function drawPay(){
+  if(!sheet?.c||!$('g-p'))return;
+  const bs=sheet.c==='Bs',q=rateNow(),ask=bs&&q.ask;
+  document.querySelectorAll('[data-a=payc]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===sheet.c));
+  $('g-s').textContent=sheet.c;$('g-rb').hidden=!ask;
+  const x=ask?pRate($('g-r').value):q.r,p=pMoney($('g-p').value);
+  $('g-conv').textContent=!bs?'':(p&&x?`Son ${money(p/x)}. `:'')+(ask?'':`Tasa oficial: ${money(q.r,'Bs')} (${dia(q.d)})`);
+}
+function readPay(){ // {p,c,r}, o null si falta algo (y lo dice)
+  const p=pMoney($('g-p').value),c=sheet.c;
+  if(!p){say(sheet.k==='paid'?'Escribe cuánto pagaste, o toca “Sin precio”.':'Escribe cuánto pagaste.');return null}
+  let o={p,c};
+  if(c==='Bs'){const q=rateNow(),x=q.ask?pRate($('g-r').value):q.r;if(!x){say('Escribe la tasa oficial del día.');$('g-r').focus();return null}
+    if(q.ask)put('ajustes','tasa',{...conf.get('tasa'),m:{r:x,d:sheet.k==='spend'?$('g-d').value||ymd(Date.now()):ymd(Date.now())}});o.r=x}
+  if(payCur()!==c)put('ajustes','general',{...conf.get('general'),pay:c});
+  return o;
+}
+const phBox=FOTOS?'<div class="f" id="phb"></div>':'';
+let phUrl='';
+const dropUrl=()=>{if(phUrl)URL.revokeObjectURL(phUrl);phUrl=''};
+async function drawPh(){
+  const s=sheet;if(!s||!$('phb'))return;
+  let b=null;if(s.ph)try{b=(await foto('readonly',o=>o.get(s.ph)))?.b}catch(e){}
+  if(sheet!==s||!$('phb'))return;dropUrl();
+  const t=`<p class="lab">Foto de la factura (opcional)</p>`;
+  if(b){phUrl=URL.createObjectURL(b);$('phb').innerHTML=t+`<button type="button" class="thumb" data-a="seeph" aria-label="Ver la foto en grande"><img alt="Foto de la factura" src="${phUrl}"></button><button type="button" class="big alt" data-a="rmph">Quitar foto</button>`}
+  else $('phb').innerHTML=t+(s.ph?'<p class="note">Esta foto ya no está en el teléfono.</p>':'')+`<div class="two"><label class="big alt">Tomar foto<input type="file" accept="image/*" capture="environment" data-ph></label><label class="big alt">Elegir una guardada<input type="file" accept="image/*" data-ph></label></div>`;
+}
+async function takePh(f){
+  const s=sheet;if(!f||!s)return;s.busy=true;$('phb').innerHTML='<p class="lab">Guardando la foto…</p>';$('e-msg').hidden=true;
+  try{const b=await shrink(f),id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);await foto('readwrite',o=>o.put({b},id));s.ph=id;if(sheet===s)keepDraft()}
+  catch(e){if(sheet===s)say('No pude guardar esa foto. Prueba con otra, o guarda sin foto.')}
+  s.busy=false;if(sheet===s)drawPh();
+}
+function openPaid(id,v={}){
   const i={id,...items.get(id)},l=[...gastos.values()].filter(g=>g.i===id&&g.q).sort((a,b)=>b.t-a.t)[0];
-  sheet={k:'paid',id};
-  show(`<h2>${esc(i.n)}</h2><p class="note">Compras ${esc(qty(amount(i),i))}</p>${payField('¿Cuánto pagaste en total?',v?.p||'',l?`La última vez: ${esc(money(l.p))} por ${esc(qty(l.q,l))}`:'')}${foot('Sin precio','noprice','Guardar')}`,'g-p');
+  sheet={k:'paid',id,c:v.c||payCur()};
+  show(`<h2>${esc(i.n)}</h2><p class="note">Compras ${esc(qty(amount(i),i))}</p>${payField('¿Cuánto pagaste en total?',v,l?`La última vez: ${esc(both(l))} por ${esc(qty(l.q,l))}`:'')}${foot('Sin precio','noprice','Guardar')}`,'g-p');drawPay();
 }
 function openSpend(id,v){
   const g=id?gastos.get(id):null;if(id&&!g)return;
-  v=v||(g?{n:g.n,p:plain(g.p),d:ymd(g.t)}:{n:'',p:'',d:ymd(Date.now())});sheet={k:'spend',id,d0:v.d0||v.d};
+  v=v||(g?{n:g.n,p:plain(g.p),d:ymd(g.t),c:moneda(g),ph:g.ph}:{n:'',p:'',d:ymd(Date.now())});sheet={k:'spend',id,d0:v.d0||v.d,c:v.c||payCur(),r0:g?.r,ph:v.ph||null};
   show(`<h2>${g?'Corregir gasto':'Anotar un gasto'}</h2>${g?'':'<p class="note">Por ejemplo, el total de una factura. Si ya pusiste el precio de cada producto, no lo repitas aquí.</p>'}
-<div class="f"><label for="g-n">¿En qué?</label><input id="g-n" maxlength="60" autocomplete="off" placeholder="Compra del supermercado" value="${esc(v.n)}"></div>${payField('¿Cuánto pagaste?',v.p)}
-<div class="f"><label for="g-d">¿Qué día?</label><input id="g-d" type="date" max="${ymd(Date.now())}" value="${esc(v.d)}"></div>${g?'<button type="button" class="del" data-a="delg">Quitar este gasto</button>':''}${foot('Cerrar','close','Guardar')}`,g?'':'g-p');
+<div class="f"><label for="g-n">¿En qué?</label><input id="g-n" maxlength="60" autocomplete="off" placeholder="Compra del supermercado" value="${esc(v.n)}"></div>${payField('¿Cuánto pagaste?',v)}
+<div class="f"><label for="g-d">¿Qué día?</label><input id="g-d" type="date" max="${ymd(Date.now())}" value="${esc(v.d)}"></div>${phBox}${g?'<button type="button" class="del" data-a="delg">Quitar este gasto</button>':''}${foot('Cerrar','close','Guardar')}`,g?'':'g-p');drawPay();drawPh();
 }
-function openCur(v){
-  sheet={k:'cur'};
-  show(`<h2>¿Con qué moneda pagas?</h2><div class="picks">${['$','Bs','€','S/'].map(c=>`<button type="button" data-a="setcur" data-id="${c}" aria-pressed="${c===cur()}">${c}</button>`).join('')}</div><div class="f"><label for="g-c">Otra</label><input id="g-c" maxlength="4" autocomplete="off" value="${esc(v?.c||'')}"><small>Solo cambia el símbolo. No convierte los montos ya anotados.</small></div>${foot('Cerrar','close','Guardar')}`);
+function openBill(v){ // una foto para todo lo que se acaba de comprar
+  const ids=v?.ids||sorted().filter(i=>justBought(i)&&!i.w&&gastos.has(i.lb.g)).map(i=>i.lb.g),had=ids.map(k=>gastos.get(k)?.ph).find(Boolean)||null;
+  if(!ids.length)return;
+  sheet={k:'bill',ids,had,ph:v?v.ph:had};
+  show(`<h2>Factura de esta compra</h2><p class="note">Se guarda con ${ids.length===1?'el producto':'los '+ids.length+' productos'} que ya anotaste con precio.</p>${phBox}${foot('Cerrar','close','Guardar')}`);drawPh();
 }
-const setCur=c=>{c=c.trim();if(!c){say('Escribe el símbolo de la moneda.');return}closeSheet();put('ajustes','general',{...conf.get('general'),cur:c});render()};
 function openPick(sel){
   const have=new Set([...items.values()].map(i=>norm(i.n)));sheet={k:'pick',sel:new Set(sel||[])};
   $('dlg').innerHTML=`<form id="form"><h2>¿Qué productos usas?</h2><p class="note">Toca todos los que quieras.</p>${Object.entries(IDEAS).map(([c,l])=>{const o=l.filter(x=>!have.has(norm(x[0])));return o.length?`<h3>${c}</h3><div class="picks">${o.map(x=>`<button type="button" data-a="tog" data-id="${x[0]}" aria-pressed="${sheet.sel.has(x[0])}">${x[0]}</button>`).join('')}</div>`:''}).join('')}
@@ -343,7 +439,9 @@ function pickLabel(){const n=sheet.sel.size;$('padd').textContent=n?`Agregar ${n
 const readEdit=()=>({n:$('e-n').value,q:$('e-q').value,u:$('e-u').value,m:$('e-m').value,b:$('e-b').value,c:$('e-c').value});
 const say=t=>{$('e-msg').textContent=t;$('e-msg').hidden=false};
 function closeSheet(){$('dlg').close()}
-$('dlg').addEventListener('close',()=>{if($('dlg').open)return;sheet=null;$('dlg').innerHTML=''});
+$('dlg').addEventListener('close',()=>{if($('dlg').open)return;sheet=null;$('dlg').innerHTML='';dropUrl();try{localStorage.removeItem(KEY+'-borrador')}catch(e){}});
+$('dlg').addEventListener('input',e=>{if(['g-p','g-r','g-d'].includes(e.target.id))drawPay()});
+$('dlg').addEventListener('change',e=>{if(e.target.matches('[data-ph]'))takePh(e.target.files[0])});
 $('dlg').addEventListener('submit',e=>{
   e.preventDefault();if(!ready){toast('Un momento, todavía estoy abriendo tu lista.');return}
   if(sheet.k==='pick'){
@@ -353,17 +451,24 @@ $('dlg').addEventListener('submit',e=>{
     toast(ids.length===1?'Agregaste 1 producto':`Agregaste ${ids.length} productos`,()=>ids.forEach(id=>{items.delete(id);save(id)}));return;
   }
   if(sheet.k==='paid'){
-    const p=pMoney($('g-p').value),id=sheet.id;if(p==null){say('Escribe cuánto pagaste, o toca “Sin precio”.');return}
-    closeSheet();if(items.has(id))buy(id,p);return;
+    const id=sheet.id,m=readPay();if(!m)return;
+    closeSheet();if(items.has(id))buy(id,m);return;
   }
   if(sheet.k==='spend'){
-    const p=pMoney($('g-p').value),d=$('g-d').value,id=sheet.id,old=gastos.get(id),n=$('g-n').value.trim()||'Compra del supermercado';
-    if(!p){say('Escribe cuánto pagaste.');return}
+    const d=$('g-d').value,id=sheet.id,old=gastos.get(id),n=$('g-n').value.trim()||'Compra del supermercado',ph=sheet.ph;
+    if(sheet.busy){say('Espera un momento, estoy guardando la foto.');return}
     if(!d){say('Elige el día.');return}
-    const t=d===sheet.d0?old?.t??Date.now():new Date(d+'T12:00').getTime();
-    closeSheet();mon=mkey(t);changeG(id||newId(),{...old,n,p,t},`Guardado: ${n}, ${money(p)}`);return;
+    const m=readPay();if(!m)return;
+    const t=d===sheet.d0?old?.t??Date.now():new Date(d+'T12:00').getTime(),g={...old,n,t,...m};if(m.c==='$')delete g.r;if(ph)g.ph=ph;else delete g.ph;
+    closeSheet();mon=mkey(t);changeG(id||newId(),g,`Guardado: ${n}, ${both(g)}`);return;
   }
-  if(sheet.k==='cur'){setCur($('g-c').value||cur());return}
+  if(sheet.k==='bill'){
+    const {ids,ph,had,busy}=sheet;if(busy){say('Espera un momento, estoy guardando la foto.');return}
+    if(!ph&&!had){say('Toma o elige una foto, o toca “Cerrar”.');return}
+    const old=ids.filter(k=>gastos.has(k)).map(k=>[k,gastos.get(k)]);
+    for(const [k,g] of old){const n={...g,ph};if(!ph)delete n.ph;put('gastos',k,n)}
+    closeSheet();toast(ph?'Factura guardada':'Quitaste la foto',()=>old.forEach(([k,g])=>put('gastos',k,g)));render();return;
+  }
   const v=readEdit(),n=v.n.trim(),id=sheet.id||newId(),old=items.get(sheet.id);
   if(!n){$('fn').hidden=false;$('e-n').focus();say('Escribe el nombre del producto.');return}
   if([...items].some(([k,i])=>k!==sheet.id&&norm(i.n)===norm(n))){say(`Ya tienes “${n}” en tu lista.`);return}
@@ -384,9 +489,13 @@ const act={
   noprice(){const id=sheet.id;closeSheet();if(items.has(id))buy(id,null)},
   unbuy(id){const i=items.get(id),k=i.lb.g,g=k&&gastos.get(k);if(wait())return;if(g)put('gastos',k,null);change(id,{q:i.lb.q??null,w:i.lb.w||i.lb.q==null,lb:null},`${i.n} volvió a la lista`,()=>g&&put('gastos',k,g))},
   spend(id){openSpend(id||null)},
-  delg(){const id=sheet.id,g=gastos.get(id);closeSheet();if(g)changeG(id,null,`Quitaste ${g.n}, ${money(g.p)}`)},
+  delg(){const id=sheet.id,g=gastos.get(id);closeSheet();if(g)changeG(id,null,`Quitaste ${g.n}, ${both(g)}`)},
   mon(d){mon=Math.min(mkey(Date.now()),(mon??mkey(Date.now()))+ +d);render()},
-  cur(){openCur()},setcur(c){setCur(c)},
+  payc(c){sheet.c=c;drawPay();$('g-p').focus()},
+  bill(){if(!wait())openBill()},
+  rmph(){sheet.ph=null;drawPh()},
+  seeph(){$('ver-i').src=phUrl;$('ver-i').className='';$('ver').showModal();$('ver').scrollTop=0},
+  zoom(_,b){b.classList.toggle('zoom')},unsee(){$('ver').close()},
   want(id){change(id,{w:true},`${items.get(id).n} está en la lista`)},
   unwant(id){change(id,{w:false},`Quitaste ${items.get(id).n} de la lista`)},
   undo(){const f=undo;$('toast').hidden=true;undo=null;f?.();render()},
@@ -405,14 +514,19 @@ $('find').addEventListener('input',render);
 // ---------- Arranque (recupera lo que estaba a medias si la página se actualiza) ----------
 const hot=window.claude?.hot;
 const val=i=>$(i)?.value;
-const draft=()=>{const {k,id}=sheet;return k==='pick'?{k,v:[...sheet.sel]}:k==='edit'?{k,id,v:readEdit()}:k==='paid'?{k,id,v:{p:val('g-p')}}:k==='spend'?{k,id,v:{n:val('g-n'),p:val('g-p'),d:val('g-d'),d0:sheet.d0}}:{k,v:{c:val('g-c')}}};
-const reopen=d=>({pick:()=>openPick(d.v),edit:()=>openEdit(d.id,d.v),paid:()=>items.has(d.id)&&openPaid(d.id,d.v),spend:()=>openSpend(d.id,d.v),cur:()=>openCur(d.v)})[d.k]?.();
-hot?.snapshot?.(()=>({tab,mon,amounts,find:$('find').value,sheet:sheet&&draft()}));
+const draft=()=>{const {k,id}=sheet;return k==='pick'?{k,v:[...sheet.sel]}:k==='edit'?{k,id,v:readEdit()}:k==='paid'?{k,id,v:{p:val('g-p'),c:sheet.c,r:val('g-r')}}:k==='spend'?{k,id,v:{n:val('g-n'),p:val('g-p'),d:val('g-d'),d0:sheet.d0,c:sheet.c,r:val('g-r'),ph:sheet.ph}}:{k,v:{ids:sheet.ids,ph:sheet.ph}}};
+// La cámara puede hacer que Android cierre la página: se guarda lo escrito para recuperarlo al volver.
+const snap=()=>({tab,mon,amounts,find:$('find').value,sheet:sheet&&draft()});
+function keepDraft(){if(FOTOS)try{localStorage.setItem(KEY+'-borrador',JSON.stringify({t:Date.now(),d:snap()}))}catch(e){}}
+function oldDraft(){if(FOTOS)try{const o=JSON.parse(localStorage.getItem(KEY+'-borrador'));localStorage.removeItem(KEY+'-borrador');if(o&&Date.now()-o.t<6e5)return o.d}catch(e){}}
+$('dlg').addEventListener('click',e=>{if(e.target.matches('[data-ph]'))keepDraft()});
+const reopen=d=>({pick:()=>openPick(d.v),edit:()=>openEdit(d.id,d.v),paid:()=>items.has(d.id)&&openPaid(d.id,d.v),spend:()=>openSpend(d.id,d.v),bill:()=>openBill(d.v)})[d.k]?.();
+hot?.snapshot?.(snap);
 let restore=null;
 const start=d=>{d=d||{};if(d.tab)tab=d.tab;mon=d.mon??null;amounts=d.amounts||{};$('find').value=d.find||'';restore=d.sheet;render();
   open().catch(()=>{fail='No se pudo abrir la lista. Cierra esta página y vuelve a abrirla.';render()});
   if(restore){const t=setInterval(()=>{if(!ready)return;clearInterval(t);if(!sheet)reopen(restore)},200)}};
-hot?.ready?hot.ready(start):start(hot?.data);
+hot?.ready?hot.ready(start):start(hot?.data??oldDraft());
 }
 </script>
 </body>
