@@ -23,16 +23,16 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
 h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.01em;line-height:1.08;margin:0}
 .wrap{max-width:680px;margin:0 auto;padding-inline:16px}
-header{background:#000;color:#fff;border-bottom-right-radius:76px;overflow:hidden}
-header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:22px 20px;padding-right:28px}
-header h1 svg{display:block;width:min(52vw,230px);height:auto}
-header p{margin:12px 0 0;font-weight:700;font-size:18px}
-header .mono{height:104px;width:auto;flex:none;display:block}
+header{background:#000;color:#fff;border-bottom-right-radius:48px;overflow:hidden}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:12px;padding-right:24px}
+header h1 svg{display:block;width:min(42vw,170px);height:auto}
+header p{margin:6px 0 0;line-height:1.2;font-weight:700;font-size:18px}
+header .mono{height:60px;width:auto;flex:none;display:block}
 main{padding-bottom:190px}
-h2{font-size:30px;margin:28px 0 6px}
+h2{font-size:30px;margin:20px 0 4px}
 .note{color:var(--soft);margin:0 0 10px}
 ul{list-style:none;margin:0;padding:0}
-.row{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:2px solid var(--line)}
+.row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:2px solid var(--line)}
 .info{flex:1;text-align:start;padding:4px 0;min-height:56px;border-radius:8px}
 .info b,.buy b{display:block;font-size:20px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
 .info span{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:3px}
@@ -42,7 +42,7 @@ ul{list-style:none;margin:0;padding:0}
 .rnd.plus{background:var(--ink);color:var(--bg)}
 .rnd:active{transform:scale(.93)}
 .rnd svg{width:26px;height:26px;stroke:currentColor;stroke-width:4;stroke-linecap:round}
-.buy{padding:16px 0;border-bottom:2px solid var(--line)}
+.buy{padding:12px 0;border-bottom:2px solid var(--line)}
 .buy .top{display:flex;justify-content:space-between;align-items:start;gap:10px}
 .buy .have{color:var(--soft)}
 .amt{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -56,7 +56,7 @@ ul{list-style:none;margin:0;padding:0}
 .done b{text-decoration:line-through;text-decoration-thickness:2px}
 .stack{display:grid;gap:12px;margin-top:20px}
 input,select{width:100%;min-height:56px;border:2px solid var(--soft);border-radius:8px;background:var(--bg);padding:8px 14px;font-size:20px;font-weight:700}
-#find{margin-top:14px}
+#find{margin-top:12px}
 .empty{text-align:center;padding:26px 0}
 .empty svg{width:min(62vw,240px);display:block;margin:0 auto 12px}
 .empty h2{font-size:36px;margin-top:0}
@@ -344,7 +344,7 @@ function render(){
   $('s-have').hidden=tab!=='have';$('s-buy').hidden=tab!=='buy';$('s-spend').hidden=tab!=='spend';
   for(const t of ['have','buy','spend'])t===tab?$('t-'+t).setAttribute('aria-current','page'):$('t-'+t).removeAttribute('aria-current');
   $('count').hidden=!n;$('count').textContent=n;
-  $('sum').textContent=fail?'Sin conexión':!ready?'Abriendo tu lista…':!all.length?'Tu cocina, siempre a mano':n?(n===1?'Hay 1 cosa por comprar':`Hay ${n} cosas por comprar`):'No falta nada por ahora';
+  $('sum').textContent=fail?'Sin conexión':!ready?'Abriendo tu lista…':!all.length?'Agrega tus productos':n?(n===1?'Hay 1 cosa por comprar':`Hay ${n} cosas por comprar`):'No falta nada por ahora';
   $('find').hidden=all.length<8;
   if(fail||(!ready&&!all.length)){
     const m=`<div class="empty">${CAKE}<p>${esc(fail||(slow?'Está tardando más de lo normal. Revisa el internet; la lista aparecerá sola.':'Abriendo tu lista…'))}</p></div>`;
